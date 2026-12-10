@@ -15,6 +15,7 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
 import javax.swing.table.TableRowSorter;
 import skema.transaksi.DashboardDAO;
+import skema.transaksi.DashboardDAO.RingkasanDashboard;
 import skema.transaksi.DashboardDAO.PendapatanBulanan;
 import skema.transaksi.DashboardDAO.TransaksiDashboard;
 
@@ -61,6 +62,8 @@ public class DashboardContent extends JPanel {
 
     // Panggil setiap kali dashboard ditampilkan.
     public void refreshDashboard() {
+
+        // Batalkan proses refresh sebelumnya jika masih berjalan
         if (refreshWorker != null && !refreshWorker.isDone()) {
             refreshWorker.cancel(true);
         }
@@ -70,39 +73,80 @@ public class DashboardContent extends JPanel {
         totalCustomerLabel.setText("Memuat...");
 
         refreshWorker = new SwingWorker<DashboardData, Void>() {
+
             @Override
             protected DashboardData doInBackground() throws Exception {
+
                 DashboardData data = new DashboardData();
-                data.totalTransaksi = dashboardDAO.getTotalTransaksi();
-                data.totalPendapatan = dashboardDAO.getTotalPendapatan();
-                data.totalCustomer = dashboardDAO.getTotalCustomer();
-                data.transaksi = dashboardDAO.getTransaksiTerbaru();
-                data.pendapatan = dashboardDAO.getPendapatanBulanan();
+
+                // ======================================
+                // 1. RINGKASAN DASHBOARD
+                // Satu function untuk tiga informasi
+                // ======================================
+                RingkasanDashboard ringkasan
+                        = dashboardDAO.getRingkasanDashboard();
+
+                data.totalTransaksi = ringkasan.totalTransaksi;
+                data.totalPendapatan = ringkasan.totalPendapatan;
+                data.totalCustomer = ringkasan.totalCustomer;
+
+                // ======================================
+                // 2. TRANSAKSI TERBARU
+                // ======================================
+                data.transaksi
+                        = dashboardDAO.getTransaksiTerbaru();
+
+                // ======================================
+                // 3. PENDAPATAN BULANAN
+                // ======================================
+                data.pendapatan
+                        = dashboardDAO.getPendapatanBulanan();
+
                 return data;
             }
 
             @Override
             protected void done() {
+
                 if (isCancelled()) {
                     return;
                 }
 
                 try {
+
                     DashboardData data = get();
-                    NumberFormat rupiah = NumberFormat.getCurrencyInstance(
-                            new Locale("id", "ID"));
 
+                    NumberFormat rupiah
+                            = NumberFormat.getCurrencyInstance(
+                                    new Locale("id", "ID")
+                            );
+
+                    // ======================================
+                    // UPDATE KARTU RINGKASAN
+                    // ======================================
                     totalTransaksiLabel.setText(
-                            NumberFormat.getIntegerInstance(new Locale("id", "ID"))
-                                    .format(data.totalTransaksi));
-                    totalPendapatanLabel.setText(
-                            rupiah.format(data.totalPendapatan));
-                    totalCustomerLabel.setText(
-                            NumberFormat.getIntegerInstance(new Locale("id", "ID"))
-                                    .format(data.totalCustomer));
+                            NumberFormat.getIntegerInstance(
+                                    new Locale("id", "ID")
+                            ).format(data.totalTransaksi)
+                    );
 
+                    totalPendapatanLabel.setText(
+                            rupiah.format(data.totalPendapatan)
+                    );
+
+                    totalCustomerLabel.setText(
+                            NumberFormat.getIntegerInstance(
+                                    new Locale("id", "ID")
+                            ).format(data.totalCustomer)
+                    );
+
+                    // ======================================
+                    // UPDATE TABEL TRANSAKSI
+                    // ======================================
                     model.setRowCount(0);
+
                     for (TransaksiDashboard trx : data.transaksi) {
+
                         model.addRow(new Object[]{
                             trx.kodeTransaksi,
                             trx.customer,
@@ -112,23 +156,43 @@ public class DashboardContent extends JPanel {
                         });
                     }
 
-                    String[] bulan = new String[data.pendapatan.size()];
-                    double[] nilai = new double[data.pendapatan.size()];
-                    for (int i = 0; i < data.pendapatan.size(); i++) {
+                    // ======================================
+                    // UPDATE GRAFIK PENDAPATAN
+                    // ======================================
+                    String[] bulan
+                            = new String[data.pendapatan.size()];
+
+                    double[] nilai
+                            = new double[data.pendapatan.size()];
+
+                    for (int i = 0;
+                            i < data.pendapatan.size();
+                            i++) {
+
                         bulan[i] = data.pendapatan.get(i).bulan;
-                        nilai[i] = data.pendapatan.get(i).pendapatan.doubleValue()
-                                / 1000000.0;
+
+                        nilai[i]
+                                = data.pendapatan.get(i).pendapatan
+                                        .doubleValue() / 1000000.0;
                     }
+
                     chartPanel.setData(bulan, nilai);
 
+                    // Terapkan filter tabel
                     filterTable();
+
                 } catch (Exception ex) {
+
                     ex.printStackTrace();
+
                     JOptionPane.showMessageDialog(
                             DashboardContent.this,
-                            "Gagal memuat data dashboard:\n" + ex.getMessage(),
+                            "Gagal memuat data dashboard:\n"
+                            + ex.getMessage(),
                             "Database Error",
-                            JOptionPane.ERROR_MESSAGE);
+                            JOptionPane.ERROR_MESSAGE
+                    );
+
                     totalTransaksiLabel.setText("-");
                     totalPendapatanLabel.setText("-");
                     totalCustomerLabel.setText("-");

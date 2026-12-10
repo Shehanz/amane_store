@@ -19,7 +19,7 @@ public class KoneksiDatabase {
     private static final String USER = "postgres";
 
     // Password database PostgreSQL
-    private static final String PASSWORD = "weslali";
+    private static final String PASSWORD = "wifeyyy26";
 
     private KoneksiDatabase() {
         // mencegah pembuatan objek, kelas ini hanya berisi metode static
