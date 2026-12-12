@@ -36,6 +36,8 @@ import model.DetailTransaksi;
 import skema.transaksi.TransaksiDAO;
 import view_admin.transaksi;
 
+import java.util.function.Supplier;
+
 public class TransaksiController {
 
     private final transaksi view;
@@ -43,6 +45,8 @@ public class TransaksiController {
 
     private List<Transaksi> semuaTransaksi = new ArrayList<>();
     private List<Transaksi> transaksiDitampilkan = new ArrayList<>();
+
+    private final Supplier<Long> actorUserIdSupplier;
 
     private final Color BG = new Color(5, 18, 38);
     private final Color PANEL = new Color(9, 31, 58);
@@ -74,8 +78,12 @@ public class TransaksiController {
     // ======================================================
     // CONSTRUCTOR
     // ======================================================
-    public TransaksiController(transaksi view) {
+    public TransaksiController(
+            transaksi view,
+            Supplier<Long> actorUserIdSupplier) {
+
         this.view = view;
+        this.actorUserIdSupplier = actorUserIdSupplier;
 
         buatUI();
 

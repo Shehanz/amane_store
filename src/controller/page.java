@@ -44,9 +44,6 @@ public class page {
     private final BarangController barangController
             = new BarangController(kg.DSget_topup_panel());
 
-    private final TransaksiController transaksiController
-            = new TransaksiController(tr);
-
     // ==========================================
     // CONTROLLER AUTENTIKASI
     // ==========================================
@@ -55,6 +52,15 @@ public class page {
 
     // Akun yang sedang login
     private Akun akunAktif;
+
+    // Controller Transaksi
+    private final TransaksiController transaksiController
+            = new TransaksiController(
+                    tr,
+                    () -> akunAktif == null
+                            ? null
+                            : akunAktif.getIdPengguna()
+            );
 
     // ==========================================
     // CONSTRUCTOR

@@ -9,95 +9,145 @@ import java.util.ArrayList;
 import java.util.List;
 import model.Barang;
 
-/** DAO untuk tabel public.barang dan public."detailBarang". Tidak mengatur tampilan Swing. */
 public class BarangDAO {
 
+    // ==========================================
+    // GET ALL BARANG
+    // Mengambil data melalui VIEW PostgreSQL
+    // ==========================================
     public List<Barang> getAll() throws SQLException {
-        String sql = "SELECT b.id_barang, b.id_game, g.nama_game, b.nama_barang, b.nominal, b.harga, b.sts_aktif, "
-                + "COALESCE(db.sku,''), COALESCE(db.provider_sku,''), COALESCE(db.delivery_mode,'MANUAL') "
-                + "FROM public.barang b JOIN public.game g ON g.id_game=b.id_game "
-                + "LEFT JOIN public.\"detailBarang\" db ON db.id_barang=b.id_barang ORDER BY b.id_barang";
-        List<Barang> hasil = new ArrayList<>();
-        try (Connection conn = KoneksiDatabase.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+
+        List<Barang> daftarBarang = new ArrayList<>();
+
+        String sql = "SELECT * FROM public.vw_barang_admin "
+                + "ORDER BY id_barang";
+
+        try (
+                Connection con = KoneksiDatabase.getConnection(); PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+
             while (rs.next()) {
-                hasil.add(mapRow(rs));
+                daftarBarang.add(mapRow(rs));
             }
         }
-        return hasil;
+
+        return daftarBarang;
     }
 
-    /**
-     * Menyimpan barang. idBarang == 0 berarti data baru (INSERT), selain itu
-     * UPDATE. Barang dan detailBarang disimpan dalam satu transaksi.
-     */
+    // ==========================================
+    // SIMPAN BARANG
+    // INSERT dan UPDATE melalui FUNCTION
+    // ==========================================
     public void simpan(Barang barang) throws SQLException {
-        String sqlInsert = "INSERT INTO public.barang (id_game,nama_barang,nominal,harga,sts_aktif) VALUES (?,?,?,?,?) RETURNING id_barang";
-        String sqlUpdate = "UPDATE public.barang SET id_game=?,nama_barang=?,nominal=?,harga=?,sts_aktif=?,tgl_updated=CURRENT_TIMESTAMP WHERE id_barang=?";
-        String sqlDetail = "INSERT INTO public.\"detailBarang\" (id_barang,sku,provider_sku,delivery_mode) VALUES (?,?,?,?) "
-                + "ON CONFLICT (id_barang) DO UPDATE SET sku=EXCLUDED.sku, provider_sku=EXCLUDED.provider_sku, delivery_mode=EXCLUDED.delivery_mode";
-        try (Connection con = KoneksiDatabase.getConnection()) {
-            con.setAutoCommit(false);
-            try {
-                long id;
-                if (barang.getIdBarang() == 0) {
-                    try (PreparedStatement ps = con.prepareStatement(sqlInsert)) {
-                        isiParameter(ps, barang);
-                        try (ResultSet rs = ps.executeQuery()) {
-                            rs.next();
-                            id = rs.getLong(1);
-                        }
+
+        String sql = "SELECT * FROM public.fn_simpan_barang("
+                + "?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+        try (
+                Connection con = KoneksiDatabase.getConnection(); PreparedStatement ps = con.prepareStatement(sql)) {
+
+            // ID BARANG
+            ps.setLong(1, barang.getIdBarang());
+
+            // ID GAME
+            ps.setLong(2, barang.getIdGame());
+
+            // NAMA BARANG
+            ps.setString(3, barang.getNamaBarang());
+
+            // NOMINAL
+            ps.setInt(4, barang.getNominal());
+
+            // HARGA
+            ps.setBigDecimal(5, barang.getHarga());
+
+            // STATUS
+            ps.setString(6, barang.getStatus());
+
+            // SKU
+            ps.setString(7, kosongJadiNull(barang.getSku()));
+
+            // PROVIDER SKU
+            ps.setString(8, kosongJadiNull(barang.getProviderSku()));
+
+            // DELIVERY MODE
+            ps.setString(9, kosongJadiNull(barang.getDelivery()));
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (rs.next()) {
+
+                    boolean success = rs.getBoolean("success");
+                    String message = rs.getString("message");
+
+                    if (!success) {
+                        throw new SQLException(message);
                     }
+
+                    System.out.println(
+                            "Barang berhasil disimpan. ID: "
+                            + rs.getLong("id_barang")
+                    );
                 } else {
-                    id = barang.getIdBarang();
-                    try (PreparedStatement ps = con.prepareStatement(sqlUpdate)) {
-                        isiParameter(ps, barang);
-                        ps.setLong(6, id);
-                        ps.executeUpdate();
-                    }
+                    throw new SQLException(
+                            "Function fn_simpan_barang tidak mengembalikan hasil."
+                    );
                 }
-                try (PreparedStatement ps = con.prepareStatement(sqlDetail)) {
-                    ps.setLong(1, id);
-                    ps.setString(2, kosongJadiNull(barang.getSku()));
-                    ps.setString(3, kosongJadiNull(barang.getProviderSku()));
-                    ps.setString(4, barang.getDelivery());
-                    ps.executeUpdate();
-                }
-                con.commit();
-            } catch (SQLException ex) {
-                con.rollback();
-                throw ex;
-            } finally {
-                con.setAutoCommit(true);
             }
         }
     }
 
+    // ==========================================
+    // HAPUS BARANG
+    // DELETE langsung melalui PostgreSQL
+    // ==========================================
     public void hapus(long idBarang) throws SQLException {
-        String sql = "DELETE FROM public.barang WHERE id_barang=?";
-        try (Connection conn = KoneksiDatabase.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+        String sql = "DELETE FROM public.barang "
+                + "WHERE id_barang = ?";
+
+        try (
+                Connection con = KoneksiDatabase.getConnection(); PreparedStatement ps = con.prepareStatement(sql)) {
+
             ps.setLong(1, idBarang);
-            ps.executeUpdate();
+
+            int affectedRows = ps.executeUpdate();
+
+            if (affectedRows == 0) {
+                throw new SQLException(
+                        "Barang tidak ditemukan."
+                );
+            }
         }
     }
 
-    private void isiParameter(PreparedStatement ps, Barang b) throws SQLException {
-        ps.setLong(1, b.getIdGame());
-        ps.setString(2, b.getNamaBarang());
-        ps.setInt(3, b.getNominal());
-        ps.setBigDecimal(4, b.getHarga());
-        ps.setString(5, b.getStatus());
-    }
-
-    private String kosongJadiNull(String s) {
-        return s.isEmpty() ? null : s;
-    }
-
+    // ==========================================
+    // MAPPING RESULTSET KE MODEL BARANG
+    // ==========================================
     private Barang mapRow(ResultSet rs) throws SQLException {
-        return new Barang(rs.getLong("id_barang"), rs.getLong("id_game"), rs.getString("nama_game"),
-                rs.getString("nama_barang"), rs.getInt("nominal"), rs.getBigDecimal("harga"),
-                rs.getString("sts_aktif"), rs.getString(8), rs.getString(9), rs.getString(10));
+
+        return new Barang(
+                rs.getLong("id_barang"),
+                rs.getLong("id_game"),
+                rs.getString("nama_game"),
+                rs.getString("nama_barang"),
+                rs.getInt("nominal"),
+                rs.getBigDecimal("harga"),
+                rs.getString("sts_aktif"),
+                rs.getString("sku"),
+                rs.getString("provider_sku"),
+                rs.getString("delivery_mode")
+        );
+    }
+
+    // ==========================================
+    // NORMALISASI STRING KOSONG
+    // ==========================================
+    private String kosongJadiNull(String value) {
+
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+
+        return value.trim();
     }
 }
